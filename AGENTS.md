@@ -63,12 +63,15 @@ version; static text, repetition patterns, and format specs still distinguish ve
 
 Modules, bottom up: `rendering`, `conversation`, `config` (no package imports) → `writer`
 (the queue; its sink is injected by storage) → `models` (peewee tables) → `migrations` →
-`controls` (sampling, redaction) → `storage` (the connection and every write) → `prompts` →
+`controls` (sampling, redaction) → `storage` (the connection, every write, the retention
+sweep) → `prompts` →
 `history` (the read side: queries → frozen dataclasses) → `datasets` (history filtered
 and exported to JSONL / DSPy / promptfoo) → `checks` → `tracking` →
 `integrations/` (`base` = the adapter interface, `core` = the shared interceptor built around
 one `_Call` object per call, `registry` = `wrap()` and the adapter list, `call` = the explicit
-`call()` shape, `openai_wrapper` = the one adapter).
+`call()` shape, `openai_wrapper` / `openai_responses` = the two adapters, chat completions
+and the Responses API). Anthropic and LiteLLM adapters are out of scope by decision — don't
+add them as an "obvious next step".
 
 Flow: `prompts.Prompt.render()` → lazily registers its template via
 `storage.register_version()` (memoized per object *and* per process) → the interceptor
@@ -88,7 +91,8 @@ Load-bearing design decisions (breaking these breaks the library's contract):
   reproduce the identity the version was hashed under — `exact_match` is inferred by
   comparing the stored hash with the normalized one — or loading would mint a new version.
   The lineage query lives in `storage.version_rows` (shared with `history.versions`) because
-  `prompts` sits below `history` in the module graph.
+  `prompts` sits below `history` in the module graph. `Prompt.load()` (one version, pinned or
+  highest-numbered — the prompt registry) goes through the same `Prompt._stored` rebuild.
 - **Sync or async is decided on the unwrapped method** (`core._instrument_target` uses
   `inspect.unwrap`), because SDKs decorate: `iscoroutinefunction` is False for the real
   `AsyncOpenAI.chat.completions.create`. The sync interceptor also hands any awaitable result
@@ -110,7 +114,7 @@ Load-bearing design decisions (breaking these breaks the library's contract):
   in-process counters (`storage.reserve_turn_index`, reserve semantics — calling it claims the
   turn), because the DB's `MAX(turn_index)` is stale while rows sit in the queue. Tests run
   `write_mode="sync"` via the conftest fixture.
-- **Runs are identified by a client-minted `run_key`** (`storage.new_run_key`, a UUID), never
+- **Runs are identified by a client-minted `run_key`** (`models.new_run_key`, a UUID), never
   by the integer row id. That is what lets checked calls use the background writer too: the
   `RunHandle` and any late verdict name the run before its row exists. Check verdicts travel
   the same queue (`_kind: "check"` items, resolved to the run by key at write time; a verdict
@@ -191,26 +195,32 @@ Load-bearing design decisions (breaking these breaks the library's contract):
   exists once the stream drains) into a `RunHandle` already attached to the proxy.
   `promptkeep.call()`/`acall()` return the explicit `CallResult` shape; `RunHandle.awaited()`
   is the async twin of `wait()`. Schema v4 added the `checks` table (the label store for later
-  optimization); v5 added `run_key`, `original_input_text`, and `checks.rewritten`.
+  optimization); v5 added `run_key`, `original_input_text`, and `checks.rewritten`; v6
+  `cost_usd`; v7 the `response_id` index; v8 `parent_run_key`. The schema is at **v8**.
 
 ## SQLite/peewee specifics
 
-- Models bind to a `DatabaseProxy`; `storage._get_db()` initializes it from config under a
+- Models bind to a `DatabaseProxy`; `storage.get_db()` initializes it from config under a
   lock (fresh-file WAL switch races otherwise — this was a real test failure, twice).
 - Registration uses `atomic("IMMEDIATE")` + retry on IntegrityError/OperationalError:
   peewee's default deferred transaction reads before writing, and SQLite refuses to wait on
   read→write lock upgrades. Don't "simplify" this back to plain `atomic()`.
-- Schema changes: bump `_SCHEMA_VERSION`, add a forward-only step in `_migrate()` using
-  `playhouse.migrate` operations. The DB tracks its schema in `PRAGMA user_version`.
+- Schema changes: bump `migrations.SCHEMA_VERSION`, add a forward-only step in
+  `migrations.migrate()` using `playhouse.migrate` operations, and assert the new column in
+  `test_storage.py::test_v2_all_the_way_to_latest`. Never edit an existing step — files in the
+  wild already ran it. The DB tracks its schema in `PRAGMA user_version`.
 - `config.py` resolves settings fresh on every call: `configure()` overrides >
-  `PROMPTKEEP_DB`/`PROMPTKEEP_DISABLED`/`PROMPTKEEP_WRITE_MODE`/`PROMPTKEEP_SAMPLE_RATE` env
-  vars > defaults (`./.promptkeep.db`, enabled, background, keep everything).
+  `PROMPTKEEP_DB`/`PROMPTKEEP_DISABLED`/`PROMPTKEEP_WRITE_MODE`/`PROMPTKEEP_SAMPLE_RATE`/
+  `PROMPTKEEP_RETENTION_DAYS` env vars > defaults (`./.promptkeep.db`, enabled, background,
+  keep every run, keep it forever). A malformed env value falls back to the safe default
+  (never "delete on a typo"); a malformed `configure()` argument raises.
 - **Sampling and redaction live in `storage.record_run`/`record_check`**, the one point every
   run row and verdict passes through, so they cover the wrapper, `tracking`, and direct
   storage calls alike. Sampling always keeps non-ok runs/verdicts and decides per
   conversation from its row id; a failing `redact` hook drops the row rather than storing it
   unredacted. Templates are never redacted (they're code, and the version hash depends on
-  them).
+  them). There is deliberately no `store_outputs` flag: `redact=lambda text: ""` is the
+  metadata-only setting.
 - **Retention rides the write path too.** `record_run` schedules the sweep
   (`storage._schedule_prune`: first run, then hourly per process), which in background mode
   is a `_kind: "prune"` queue item run *after* its batch's transaction, never inside it.
@@ -231,7 +241,10 @@ real `openai` clients (in the dev group — the package still doesn't depend on 
 imitates: the real `AsyncOpenAI.chat.completions.create` is an `async def` behind a sync
 decorator, a fake `async def create` never modelled that, and async chat runs were recorded
 empty until that file ran. When an adapter learns a new shape, add the case there too, not only
-to the fakes. `examples/live_smoke.py` is the by-hand check against a live endpoint.
+to the fakes. `examples/live_smoke.py` is the by-hand check against a live endpoint (it
+needs a key in the environment, and hasn't been run yet). DSPy isn't a dependency either:
+`test_datasets.py` puts a stand-in `dspy` module in `sys.modules`. Retention tests backdate
+rows with a direct `UPDATE` rather than waiting.
 `test_storage.py::test_concurrent_registration_from_threads` is the canary for the SQLite
 locking subtleties above — if a storage change makes it flaky, the change is wrong, not the
 test. The module for the Prompt class is `prompts.py` (plural) because the public `prompt`
