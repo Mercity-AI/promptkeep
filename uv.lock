@@ -489,6 +489,10 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+hub = [
+    { name = "fastapi" },
+    { name = "uvicorn" },
+]
 openai = [
     { name = "openai" },
 ]
@@ -512,13 +516,15 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "fastapi", marker = "extra == 'hub'", specifier = ">=0.110" },
     { name = "fastapi", marker = "extra == 'serve'", specifier = ">=0.110" },
     { name = "jinja2", marker = "extra == 'serve'", specifier = ">=3.1" },
     { name = "openai", marker = "extra == 'openai'", specifier = ">=1.0" },
     { name = "peewee", specifier = ">=3.17" },
+    { name = "uvicorn", marker = "extra == 'hub'", specifier = ">=0.29" },
     { name = "uvicorn", marker = "extra == 'serve'", specifier = ">=0.29" },
 ]
-provides-extras = ["openai", "serve"]
+provides-extras = ["openai", "serve", "hub"]
 
 [package.metadata.requires-dev]
 dev = [

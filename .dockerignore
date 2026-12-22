@@ -1,0 +1,8 @@
+# The image needs the package's source and nothing else. Naming what goes in,
+# not what stays out, is what keeps a local database or key from ending up in it.
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!src
+**/__pycache__
