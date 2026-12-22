@@ -198,6 +198,35 @@ Load-bearing design decisions (breaking these breaks the library's contract):
   optimization); v5 added `run_key`, `original_input_text`, and `checks.rewritten`; v6
   `cost_usd`; v7 the `response_id` index; v8 `parent_run_key`. The schema is at **v8**.
 
+## The hub and the Claude Code plugin
+
+`docs/hub/PROTOCOL.md` is the contract between `src/promptkeep/hub/` (server, `hub` extra) and
+`plugins/claude-code/` (client); change it first, then both sides. What must stay true:
+
+- **The hub shares nothing with `storage`.** Own `hub_proxy`, own file, own write path: the
+  library sheds telemetry under load, the hub may not lose a line it answered 200 for.
+- **Raw is the truth, messages are derived.** Clients send lines verbatim; `transcript.py` is the
+  only module that knows Claude Code's (undocumented) format, and `reindex` must give exactly what
+  incremental ingest gave. Never "clean up" a line before storing it, and never skip a record type
+  because it looks redundant: the system prompt is only in `api-request-shape`.
+- **Identity comes from the token.** No payload field may choose or hint at one. Reads outside a
+  token's identity are 404.
+- **When the client can't tell whose bytes they are, nobody gets them.** `sessions.py` errs
+  towards withholding (and `import` can claim it later), never towards the default profile.
+- **A session never changes hands once used** (`sessions.withhold`), be it by `use`, by resuming
+  (`reopen`) or by forking (`_trace`). A cut in a file does not
+  separate one person's late output from the next one's first words, whatever the timing.
+- **Only the hub's own acknowledgement moves a cursor**, one that accounts for what was sent. A bare
+  2xx may be a proxy's login page.
+- **Hooks exit 0, print nothing but the SessionStart notice, and never wait for the network.**
+- **The plugin is stdlib-only and runs on Python 3.9** (macOS's own), linted by its own
+  `ruff.toml`; it can't import `promptkeep`. Its tests drive it as subprocesses against a stub hub;
+  `tests/plugin/test_with_the_hub.py` runs it against the real one.
+- Fixtures are synthetic. The repo is public: never paste a real transcript line into it.
+
+Layers: `models` → `transcript` (pure) → `derive` → `store` (every write) / `reader` (every query)
+→ `app` (HTTP) / `cli`; `upkeep` (backup, verify) sits beside `app`. There is no UI yet; it should sit on `reader`.
+
 ## SQLite/peewee specifics
 
 - Models bind to a `DatabaseProxy`; `storage.get_db()` initializes it from config under a
