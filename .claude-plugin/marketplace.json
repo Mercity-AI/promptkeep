@@ -1,0 +1,13 @@
+{
+  "name": "promptkeep",
+  "description": "The promptkeep plugin for Claude Code: keep every session on a hub you host.",
+  "owner": { "name": "Mercity AI", "url": "https://github.com/Mercity-AI" },
+  "plugins": [
+    {
+      "name": "promptkeep",
+      "source": "./plugins/claude-code",
+      "description": "Stores every Claude Code session on a promptkeep hub you host, under the right person's identity.",
+      "category": "productivity"
+    }
+  ]
+}

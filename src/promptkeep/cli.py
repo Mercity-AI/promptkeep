@@ -8,12 +8,15 @@
     promptkeep stats REVIEW_SYSTEM               how each version has performed
     promptkeep export -o runs.jsonl              runs (and their labels) as JSON lines
     promptkeep serve                             the local dashboard
+    promptkeep hub ...                           the server for Claude Code sessions
 
 Every command but `serve` is a thin presentation of a ``history`` read —
 nothing here queries the database itself, and nothing writes to it. Plain
 text, no dependencies. `serve` lazily imports fastapi/uvicorn/jinja2: those
 are an optional extra (`pip install promptkeep[serve]`), so importing
-`promptkeep` itself never requires a server stack.
+`promptkeep` itself never requires a server stack. `hub` hands everything
+after it to ``hub.cli``, loaded the same way: it has its own data and its own
+extra, and only shares the command's name.
 """
 
 from __future__ import annotations
@@ -36,6 +39,10 @@ _RED, _GREEN, _CYAN, _RESET = "\033[31m", "\033[32m", "\033[36m", "\033[0m"
 
 def main(argv: Sequence[str] | None = None) -> None:
     """Parse args and dispatch to the requested subcommand."""
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "hub":
+        _hub(argv[1:])
+        return
     args = _build_parser().parse_args(argv)
     if args.db:
         configure(db_path=args.db)
@@ -99,6 +106,9 @@ def _build_parser() -> argparse.ArgumentParser:
     serve = commands.add_parser("serve", parents=[common], help="run the local dashboard")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8420)
+
+    # Listed for --help only; main() dispatches it before parsing.
+    commands.add_parser("hub", help="the server that stores Claude Code sessions")
     return parser
 
 
@@ -262,6 +272,20 @@ def _serve(args: argparse.Namespace) -> None:  # pragma: no cover - starts a ser
     app = create_app()
     print(f"Serving promptkeep dashboard at http://{args.host}:{args.port}")
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+
+
+def _hub(argv: Sequence[str]) -> None:
+    """Hand over to the hub's own CLI, which needs the `hub` extra."""
+    try:
+        from .hub.cli import main as hub_main
+    except ModuleNotFoundError as exc:
+        # A missing module of ours is a bug, not a missing extra.
+        if (exc.name or "").startswith("promptkeep"):
+            raise
+        raise SystemExit(
+            "The hub needs extra dependencies. Install with:\n    pip install 'promptkeep[hub]'"
+        ) from None
+    hub_main(argv)
 
 
 _COMMANDS = {

@@ -10,6 +10,15 @@ how deprecations work, is in [docs/API.md](docs/API.md).
 
 ### Added
 
+- `promptkeep hub` (extra: `promptkeep[hub]`) and a Claude Code plugin
+  (`plugins/claude-code`): store whole Claude Code sessions, sub-agents, images
+  and files included, on a server of your own, each under the identity of the
+  person who was typing. Its own database and write path; nothing about the
+  library's tables or `import promptkeep` changes. See `docs/hub/`.
+  On a login two people share, every new session asks whose it is and is not
+  sent before somebody answers. `promptkeep hub backup` and `verify` keep the
+  data safe.
+
 - Provider adapter interface (`promptkeep.integrations.ProviderAdapter`): all
   provider-specific knowledge now lives in an adapter, and the tracking
   orchestration (conversations, checks, recording, streaming) is written once

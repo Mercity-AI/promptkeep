@@ -1,0 +1,10 @@
+{
+  "name": "promptkeep",
+  "version": "0.1.0",
+  "description": "Stores every Claude Code session (prompts, replies, tool calls, sub-agents, images, files) on a promptkeep hub you host, under the right person's identity. Does nothing until you pair the machine.",
+  "author": { "name": "Mercity AI", "url": "https://github.com/Mercity-AI" },
+  "homepage": "https://github.com/Mercity-AI/promptkeep/tree/main/plugins/claude-code",
+  "repository": "https://github.com/Mercity-AI/promptkeep",
+  "license": "MIT",
+  "keywords": ["logging", "history", "prompts", "self-hosted"]
+}

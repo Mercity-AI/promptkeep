@@ -469,6 +469,16 @@ compatibility, deprecation (a `DeprecationWarning` for at least one minor releas
 Not done, by decision: benchmarks, the storage backend interface (no second backend to
 design it against yet — see §7), `compare()` and weighted routing, Anthropic and LiteLLM.
 
+### 4.16 The hub and the Claude Code plugin *(22 December 2026)*
+
+A second product in the same repository: `promptkeep hub` (`src/promptkeep/hub/`, extra `[hub]`) is a
+server that stores whole Claude Code sessions, and `plugins/claude-code/` is the plugin that sends
+them, each under the identity its computer was paired with. It shares no tables or code paths with
+the library. Not deployed or released yet; what is untested is in `TODO.md`.
+
+Read, in this order: `plugins/claude-code/README.md` (what users see, shared computers included),
+`docs/hub/DEPLOY.md` (running one), `docs/hub/PROTOCOL.md` (the contract between the two).
+
 ## 5. Architecture
 
 ```

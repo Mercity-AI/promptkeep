@@ -28,19 +28,35 @@ uv run ruff format --check src tests examples && uv run ruff check src tests exa
 uv run pytest -q --cov --cov-fail-under=85
 ```
 
+## The hub and the Claude Code plugin
+
+- Never run yet: the Docker image, the hub and the plugin on Linux, the plugin under WSL.
+- Not known: whether the desktop app and other apps built on Claude Code show the plugin's line at
+  session start. On a shared login that line is a question, and unanswered sessions wait.
+- The plugin installs from `main`; the hub needs a PyPI release for `pip install 'promptkeep[hub]'`.
+- Next: a web UI on top of `hub/reader.py`. Later, maybe: Codex.
+
 ## Provider adapters
 
 OpenAI `chat.completions` and the Responses API have adapters — which also
-covers OpenRouter and every other OpenAI-compatible endpoint. Each of these is
-one `ProviderAdapter` subclass plus one `Scenario` in `tests/test_adapters.py`:
-
-- **Anthropic** (`client.messages.create`): separate `system` field,
-  `content[0].text`, `input_tokens` / `output_tokens`, event-stream deltas.
-- **LiteLLM**: a module function, not a client — `wrap(litellm.completion)`
-  returns a wrapped function the user rebinds.
+covers OpenRouter and every other OpenAI-compatible endpoint. Anthropic and
+LiteLLM adapters were considered and are **not planned** (decided 24 Sep 2026).
+A third party can still add one: a `ProviderAdapter` subclass registered with
+`register_adapter()`, checked by adding a `Scenario` to `tests/test_adapters.py`.
 
 ## Strict typing
 
-`py.typed` ships, so downstream type checkers trust these annotations, but
-`mypy --strict src/promptkeep` still reports errors — mostly untyped private
-helpers and peewee model attributes. Get it clean and add it to CI.
+`mypy --strict src/promptkeep` is clean on the `typing` branch (rebased onto
+`main`, never pushed), which also adds mypy to the gate in `docs/workflows/ci.yml`.
+Push it, open the PR, merge.
+
+## Before 1.0
+
+- Run `examples/live_smoke.py` against OpenRouter (and OpenAI for the Responses
+  chain) — the adapters have never seen a live endpoint.
+- Cut the overdue release: PyPI's 0.2.0 records async chat calls empty. The
+  local `v0.3.0` tag is stale; 0.4.0 is the honest number.
+- The docs site (MkDocs Material); `docs/API.md` is written to drop into it.
+- `CONTRIBUTING.md`, `SECURITY.md`, issue templates; the README rewrite.
+- Not now, by decision: benchmarks, and the storage backend interface (wait
+  until a second backend is real).

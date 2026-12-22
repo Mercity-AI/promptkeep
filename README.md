@@ -402,6 +402,36 @@ conversation transcripts with the driving prompt version shown inline. Works ful
 offline — no CDN assets, no account, light/dark theme automatic. The server dependencies
 (FastAPI, uvicorn, Jinja2) are an optional extra; the core library never needs them.
 
+## Claude Code sessions: the hub
+
+The library above records the calls *your code* makes. The hub records what you and your team do
+in **Claude Code**: every prompt, reply, tool call, sub-agent, image and file (up to 50 MB), from
+every laptop, on a server you run.
+
+```bash
+pip install 'promptkeep[hub] @ git+https://github.com/Mercity-AI/promptkeep'   # until 0.4.0 is on PyPI
+promptkeep hub identity add ann
+promptkeep hub serve                                   # put TLS or Tailscale in front
+promptkeep hub pair ann --url https://hub.example.com  # prints the line to type in Claude Code
+```
+
+Then, in Claude Code on each machine:
+
+```
+/plugin marketplace add Mercity-AI/promptkeep
+/plugin install promptkeep@promptkeep
+/promptkeep:setup https://hub.example.com ABCD-EFGH
+```
+
+Nothing is sent from a machine until it is paired. Pairing belongs to the machine, not to the Claude
+account, so [one account on several computers](plugins/claude-code/README.md#one-claude-account-on-several-computers)
+and [a computer or login used by several people](plugins/claude-code/README.md#when-someone-else-uses-your-computer)
+both have documented rules, limits included. Read it back with
+`promptkeep hub sessions | show | prompts | export`, or over the hub's HTTP API.
+
+[Using the plugin](plugins/claude-code/README.md) · [Running a hub](docs/hub/DEPLOY.md) ·
+[The protocol](docs/hub/PROTOCOL.md)
+
 ## Background writes
 
 By default run rows are persisted **off your hot path**: the wrapped call returns
